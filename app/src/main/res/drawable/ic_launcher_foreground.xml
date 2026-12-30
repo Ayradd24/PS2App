@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Glowing PlayStation-inspired geometric disc + triangle emblem -->
+    <path
+        android:fillColor="#0070D1"
+        android:pathData="M54,24A30,30 0 1,0 54,84A30,30 0 1,0 54,24ZM54,32A22,22 0 1,1 54,76A22,22 0 1,1 54,32Z" />
+    <path
+        android:fillColor="#5CE1E6"
+        android:pathData="M47,40L69,54L47,68Z" />
+</vector>
