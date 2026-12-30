@@ -103,16 +103,18 @@ fun LauncherScreen(
         val initialSort = repository.getSortOrder()
         val initialSfx = repository.isSfxEnabled()
         sfxHelper.isEnabled = initialSfx
-        LauncherUiState(
-            selectedCategory = XmbCategory.GAMES,
-            games = repository.sortGames(repository.getDummyPs2Games(), initialSort),
-            preferredEmulator = repository.getPreferredEmulator(),
-            emulatorStatus = EmulatorLauncher.getInstalledStatus(context),
-            xmbTheme = repository.getXmbTheme(),
-            sortOrder = initialSort,
-            sfxEnabled = initialSfx,
-            selectedFolderUri = repository.getSavedFolderUri(),
-            isUsingDummyData = true
+        mutableStateOf(
+            LauncherUiState(
+                selectedCategory = XmbCategory.GAMES,
+                games = repository.sortGames(repository.getDummyPs2Games(), initialSort),
+                preferredEmulator = repository.getPreferredEmulator(),
+                emulatorStatus = EmulatorLauncher.getInstalledStatus(context),
+                xmbTheme = repository.getXmbTheme(),
+                sortOrder = initialSort,
+                sfxEnabled = initialSfx,
+                selectedFolderUri = repository.getSavedFolderUri(),
+                isUsingDummyData = true
+            )
         )
     }
 
