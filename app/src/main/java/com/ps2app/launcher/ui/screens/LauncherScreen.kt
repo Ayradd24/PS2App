@@ -6,26 +6,18 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -39,10 +31,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
@@ -53,13 +45,17 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ps2app.launcher.data.model.EmulatorTarget
 import com.ps2app.launcher.data.model.LauncherUiState
 import com.ps2app.launcher.data.model.Ps2Game
+import com.ps2app.launcher.data.model.XmbActionKind
+import com.ps2app.launcher.data.model.XmbBackgroundTheme
+import com.ps2app.launcher.data.model.XmbCategory
+import com.ps2app.launcher.data.model.XmbListItem
 import com.ps2app.launcher.data.repository.GameLibraryRepository
 import com.ps2app.launcher.ui.components.ControllerHintsBar
-import com.ps2app.launcher.ui.components.DynamicConsoleBackground
-import com.ps2app.launcher.ui.components.FocusedGameDetailPanel
-import com.ps2app.launcher.ui.components.GameCarouselCard
-import com.ps2app.launcher.ui.components.SettingsOverlay
-import com.ps2app.launcher.ui.components.TopHudBar
+import com.ps2app.launcher.ui.components.XmbAboveBarItem
+import com.ps2app.launcher.ui.components.XmbBackground
+import com.ps2app.launcher.ui.components.XmbBelowColumn
+import com.ps2app.launcher.ui.components.XmbCategoryBar
+import com.ps2app.launcher.ui.components.XmbTopStatusBar
 import com.ps2app.launcher.ui.theme.PsBlueGlow
 import com.ps2app.launcher.ui.theme.PsDeepMidnight
 import com.ps2app.launcher.ui.theme.PsTextPrimary
@@ -67,15 +63,7 @@ import com.ps2app.launcher.util.EmulatorLauncher
 import com.ps2app.launcher.util.GamepadAction
 import com.ps2app.launcher.util.GamepadInputHandler
 import com.ps2app.launcher.util.LaunchResult
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-
-private enum class FocusZone {
-    CAROUSEL,
-    PLAY_BUTTON,
-    TOP_ADD_FOLDER,
-    TOP_SETTINGS
-}
 
 @Composable
 fun LauncherScreen(
@@ -87,28 +75,34 @@ fun LauncherScreen(
     val coroutineScope = rememberCoroutineScope()
     val repository = remember(context) { GameLibraryRepository(context.applicationContext) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val rootFocusRequester = remember { FocusRequester() }
 
     var uiState by remember {
         mutableStateOf(
             LauncherUiState(
+                selectedCategory = XmbCategory.GAMES,
                 games = repository.getDummyPs2Games(),
-                selectedGameIndex = 0,
                 preferredEmulator = repository.getPreferredEmulator(),
                 emulatorStatus = EmulatorLauncher.getInstalledStatus(context),
+                xmbTheme = repository.getXmbTheme(),
                 selectedFolderUri = repository.getSavedFolderUri(),
                 isUsingDummyData = true
             )
         )
     }
 
-    var focusedZone by remember { mutableStateOf(FocusZone.CAROUSEL) }
-    val lazyListState = rememberLazyListState()
+    val currentItems = remember(uiState) { buildCategoryItems(uiState) }
+    val clampedIndex = uiState.currentCategoryIndex.coerceIn(0, (currentItems.size - 1).coerceAtLeast(0))
+    val activeItem = currentItems.getOrNull(clampedIndex)
+    val aboveBarItem = if (clampedIndex > 0) currentItems.getOrNull(clampedIndex - 1) else null
 
-    val addFolderFocusRequester = remember { FocusRequester() }
-    val settingsFocusRequester = remember { FocusRequester() }
-    val playButtonFocusRequester = remember { FocusRequester() }
-    val cardFocusRequesters = remember(uiState.games.size) {
-        List(uiState.games.size) { FocusRequester() }
+    val focusedGamePalette = remember(activeItem, uiState.games) {
+        when (activeItem) {
+            is XmbListItem.GameItem -> activeItem.game.coverPalette
+            is XmbListItem.ActionItem -> activeItem.featuredGame?.coverPalette
+                ?: uiState.games.firstOrNull()?.coverPalette
+            null -> uiState.games.firstOrNull()?.coverPalette
+        }
     }
 
     fun showFeedback(message: String, showToast: Boolean = false) {
@@ -124,21 +118,28 @@ fun LauncherScreen(
         }
     }
 
+    fun updateCategoryIndex(category: XmbCategory, newIndex: Int) {
+        val updatedMap = uiState.selectedIndexByCategory.toMutableMap()
+        updatedMap[category] = newIndex
+        uiState = uiState.copy(selectedIndexByCategory = updatedMap)
+    }
+
     fun loadFolderFromUri(treeUri: Uri, showEmptyWarning: Boolean) {
         coroutineScope.launch {
             uiState = uiState.copy(isScanningFolder = true)
             val result = repository.scanSafFolder(context, treeUri)
             if (result.games.isNotEmpty()) {
+                val updatedMap = uiState.selectedIndexByCategory.toMutableMap()
+                updatedMap[XmbCategory.GAMES] = 1
                 uiState = uiState.copy(
+                    selectedCategory = XmbCategory.GAMES,
+                    selectedIndexByCategory = updatedMap,
                     games = result.games,
-                    selectedGameIndex = 0,
                     selectedFolderUri = treeUri.toString(),
                     selectedFolderName = result.folderName,
                     isScanningFolder = false,
-                    isUsingDummyData = false,
-                    isSettingsVisible = false
+                    isUsingDummyData = false
                 )
-                focusedZone = FocusZone.CAROUSEL
                 showFeedback("Memuat ${result.games.size} game PS2 dari folder ${result.folderName}.")
             } else {
                 uiState = uiState.copy(
@@ -156,7 +157,6 @@ fun LauncherScreen(
         }
     }
 
-    // Pemilih Folder ISO menggunakan Storage Access Framework (SAF)
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { pickedUri ->
@@ -167,15 +167,15 @@ fun LauncherScreen(
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             } catch (_: SecurityException) {
-                // Beberapa document provider tidak mendukung persistable permission; tetap lanjut scan.
+                // Tetap lanjut scan apabila provider tidak mengizinkan persistable permission.
             }
             repository.saveFolderUri(pickedUri.toString())
             loadFolderFromUri(pickedUri, showEmptyWarning = true)
         }
     }
 
-    // Muat ulang folder tersimpan saat startup (jika sebelumnya sudah dipilih) & refresh status emulator onResume
     LaunchedEffect(Unit) {
+        runCatching { rootFocusRequester.requestFocus() }
         val savedUriString = repository.getSavedFolderUri()
         if (!savedUriString.isNullOrBlank()) {
             runCatching { Uri.parse(savedUriString) }.getOrNull()?.let { savedUri ->
@@ -227,80 +227,118 @@ fun LauncherScreen(
         }
     }
 
-    fun handleLauncherAction(action: GamepadAction) {
-        val gameCount = uiState.games.size
+    fun selectEmulatorTarget(target: EmulatorTarget) {
+        repository.savePreferredEmulator(target)
+        uiState = uiState.copy(preferredEmulator = target)
+        showFeedback("Target emulator diset ke ${target.displayName}.")
+    }
+
+    fun activateXmbItem(item: XmbListItem) {
+        when (item) {
+            is XmbListItem.GameItem -> launchSelectedGame(item.game)
+            is XmbListItem.ActionItem -> when (item.actionKind) {
+                XmbActionKind.LAUNCH_FEATURED_GAME -> item.featuredGame?.let(::launchSelectedGame)
+                XmbActionKind.PICK_ROM_FOLDER -> folderPickerLauncher.launch(null)
+                XmbActionKind.RESET_DUMMY_GAMES -> {
+                    repository.saveFolderUri(null)
+                    val updatedMap = uiState.selectedIndexByCategory.toMutableMap()
+                    updatedMap[XmbCategory.GAMES] = 1
+                    uiState = uiState.copy(
+                        selectedCategory = XmbCategory.GAMES,
+                        selectedIndexByCategory = updatedMap,
+                        games = repository.getDummyPs2Games(),
+                        selectedFolderUri = null,
+                        selectedFolderName = null,
+                        isUsingDummyData = true
+                    )
+                    showFeedback("Menampilkan 5 game PS2 demo MVP.")
+                }
+                XmbActionKind.GO_TO_GAMES -> {
+                    uiState = uiState.copy(selectedCategory = XmbCategory.GAMES)
+                }
+                XmbActionKind.OPEN_EMULATOR_APP -> {
+                    when (val result = EmulatorLauncher.openEmulatorHome(context, uiState.preferredEmulator)) {
+                        is LaunchResult.EmulatorNotInstalled -> {
+                            showFeedback(
+                                "AetherSX2 / NetherSX2 belum terinstall di perangkat ini.",
+                                showToast = true
+                            )
+                        }
+                        is LaunchResult.LaunchFailed -> showFeedback(result.message, showToast = true)
+                        is LaunchResult.Launched -> Unit
+                    }
+                }
+                XmbActionKind.SELECT_EMULATOR_AUTO -> selectEmulatorTarget(EmulatorTarget.AUTO)
+                XmbActionKind.SELECT_EMULATOR_NETHER -> selectEmulatorTarget(EmulatorTarget.NETHERSX2)
+                XmbActionKind.SELECT_EMULATOR_AETHER -> selectEmulatorTarget(EmulatorTarget.AETHERSX2)
+                XmbActionKind.CYCLE_XMB_THEME -> {
+                    val entries = XmbBackgroundTheme.entries
+                    val nextTheme = entries[(entries.indexOf(uiState.xmbTheme) + 1) % entries.size]
+                    repository.saveXmbTheme(nextTheme)
+                    uiState = uiState.copy(xmbTheme = nextTheme)
+                    showFeedback("Tema XMB diubah ke ${nextTheme.displayName}.")
+                }
+            }
+        }
+    }
+
+    fun handleGamepadAction(action: GamepadAction) {
+        val categories = XmbCategory.entries
+        val currentCatIdx = categories.indexOf(uiState.selectedCategory).coerceAtLeast(0)
+        val items = buildCategoryItems(uiState)
+        val currentIdx = (uiState.selectedIndexByCategory[uiState.selectedCategory] ?: 0)
+            .coerceIn(0, (items.size - 1).coerceAtLeast(0))
+
         when (action) {
             GamepadAction.NAVIGATE_LEFT -> {
-                when (focusedZone) {
-                    FocusZone.CAROUSEL, FocusZone.PLAY_BUTTON -> {
-                        if (gameCount > 0 && uiState.selectedGameIndex > 0) {
-                            uiState = uiState.copy(selectedGameIndex = uiState.selectedGameIndex - 1)
-                        }
-                    }
-                    FocusZone.TOP_SETTINGS -> focusedZone = FocusZone.TOP_ADD_FOLDER
-                    FocusZone.TOP_ADD_FOLDER -> Unit
+                if (currentCatIdx > 0) {
+                    uiState = uiState.copy(selectedCategory = categories[currentCatIdx - 1])
                 }
             }
 
             GamepadAction.NAVIGATE_RIGHT -> {
-                when (focusedZone) {
-                    FocusZone.CAROUSEL, FocusZone.PLAY_BUTTON -> {
-                        if (gameCount > 0 && uiState.selectedGameIndex < gameCount - 1) {
-                            uiState = uiState.copy(selectedGameIndex = uiState.selectedGameIndex + 1)
-                        }
-                    }
-                    FocusZone.TOP_ADD_FOLDER -> focusedZone = FocusZone.TOP_SETTINGS
-                    FocusZone.TOP_SETTINGS -> Unit
+                if (currentCatIdx < categories.lastIndex) {
+                    uiState = uiState.copy(selectedCategory = categories[currentCatIdx + 1])
                 }
             }
 
             GamepadAction.NAVIGATE_UP -> {
-                focusedZone = when (focusedZone) {
-                    FocusZone.PLAY_BUTTON -> FocusZone.CAROUSEL
-                    FocusZone.CAROUSEL -> FocusZone.TOP_ADD_FOLDER
-                    FocusZone.TOP_ADD_FOLDER, FocusZone.TOP_SETTINGS -> focusedZone
+                if (currentIdx > 0) {
+                    updateCategoryIndex(uiState.selectedCategory, currentIdx - 1)
                 }
             }
 
             GamepadAction.NAVIGATE_DOWN -> {
-                focusedZone = when (focusedZone) {
-                    FocusZone.TOP_ADD_FOLDER, FocusZone.TOP_SETTINGS -> FocusZone.CAROUSEL
-                    FocusZone.CAROUSEL -> FocusZone.PLAY_BUTTON
-                    FocusZone.PLAY_BUTTON -> FocusZone.PLAY_BUTTON
+                if (currentIdx < items.lastIndex) {
+                    updateCategoryIndex(uiState.selectedCategory, currentIdx + 1)
                 }
             }
 
             GamepadAction.JUMP_LEFT -> {
-                if (gameCount > 0) {
-                    val target = (uiState.selectedGameIndex - 2).coerceAtLeast(0)
-                    uiState = uiState.copy(selectedGameIndex = target)
-                    focusedZone = FocusZone.CAROUSEL
+                if (items.isNotEmpty()) {
+                    val target = (currentIdx - 3).coerceAtLeast(0)
+                    updateCategoryIndex(uiState.selectedCategory, target)
                 }
             }
 
             GamepadAction.JUMP_RIGHT -> {
-                if (gameCount > 0) {
-                    val target = (uiState.selectedGameIndex + 2).coerceAtMost(gameCount - 1)
-                    uiState = uiState.copy(selectedGameIndex = target)
-                    focusedZone = FocusZone.CAROUSEL
+                if (items.isNotEmpty()) {
+                    val target = (currentIdx + 3).coerceAtMost(items.lastIndex)
+                    updateCategoryIndex(uiState.selectedCategory, target)
                 }
             }
 
             GamepadAction.CONFIRM -> {
-                when (focusedZone) {
-                    FocusZone.CAROUSEL, FocusZone.PLAY_BUTTON -> {
-                        uiState.focusedGame?.let(::launchSelectedGame)
-                    }
-                    FocusZone.TOP_ADD_FOLDER -> folderPickerLauncher.launch(null)
-                    FocusZone.TOP_SETTINGS -> uiState = uiState.copy(isSettingsVisible = true)
-                }
+                items.getOrNull(currentIdx)?.let(::activateXmbItem)
             }
 
             GamepadAction.BACK -> {
-                if (focusedZone != FocusZone.CAROUSEL) {
-                    focusedZone = FocusZone.CAROUSEL
+                if (uiState.selectedCategory != XmbCategory.GAMES) {
+                    uiState = uiState.copy(selectedCategory = XmbCategory.GAMES)
+                } else if (currentIdx == 0 && items.size > 1) {
+                    updateCategoryIndex(XmbCategory.GAMES, 1)
                 } else {
-                    showFeedback("Tekan tombol Play (A / ✕) untuk menjalankan game.")
+                    showFeedback("Tekan ✕ / A untuk Play atau ← / → untuk berpindah menu.")
                 }
             }
 
@@ -309,59 +347,36 @@ fun LauncherScreen(
             }
 
             GamepadAction.OPEN_SETTINGS -> {
-                uiState = uiState.copy(isSettingsVisible = true)
+                uiState = uiState.copy(selectedCategory = XmbCategory.SETTING)
             }
         }
     }
 
-    // Tangkap input Analog Stick / HAT axis dari MainActivity saat Settings tidak terbuka
+    BackHandler(enabled = uiState.selectedCategory != XmbCategory.GAMES) {
+        uiState = uiState.copy(selectedCategory = XmbCategory.GAMES)
+    }
+
     LaunchedEffect(gamepadHandler) {
         gamepadHandler.actions.collect { action ->
-            if (!uiState.isSettingsVisible) {
-                handleLauncherAction(action)
-            }
-        }
-    }
-
-    // Auto-scroll horizontal carousel agar kartu yang dipilih selalu berada di tengah viewport
-    LaunchedEffect(uiState.selectedGameIndex, uiState.games.size) {
-        if (uiState.games.isEmpty()) return@LaunchedEffect
-        val targetIndex = uiState.selectedGameIndex.coerceIn(0, uiState.games.lastIndex)
-        lazyListState.animateScrollToItem(index = targetIndex, scrollOffset = 0)
-    }
-
-    BackHandler(enabled = uiState.isSettingsVisible) {
-        uiState = uiState.copy(isSettingsVisible = false)
-    }
-
-    // Sinkronkan FocusRequester Compose ke elemen yang sedang aktif
-    LaunchedEffect(uiState.selectedGameIndex, focusedZone, uiState.isSettingsVisible, uiState.games.size) {
-        if (uiState.isSettingsVisible || uiState.games.isEmpty()) return@LaunchedEffect
-        when (focusedZone) {
-            FocusZone.CAROUSEL -> {
-                val targetIndex = uiState.selectedGameIndex.coerceIn(0, uiState.games.lastIndex)
-                snapshotFlow {
-                    lazyListState.layoutInfo.visibleItemsInfo.any { it.index == targetIndex }
-                }.first { it }
-                runCatching { cardFocusRequesters.getOrNull(targetIndex)?.requestFocus() }
-            }
-            FocusZone.PLAY_BUTTON -> runCatching { playButtonFocusRequester.requestFocus() }
-            FocusZone.TOP_ADD_FOLDER -> runCatching { addFolderFocusRequester.requestFocus() }
-            FocusZone.TOP_SETTINGS -> runCatching { settingsFocusRequester.requestFocus() }
+            handleGamepadAction(action)
         }
     }
 
     Box(
         modifier = modifier
             .fillMaxSize()
+            .focusRequester(rootFocusRequester)
+            .focusable()
             .onPreviewKeyEvent { keyEvent ->
-                if (uiState.isSettingsVisible) return@onPreviewKeyEvent false
                 val mapped = gamepadHandler.mapKeyEvent(keyEvent.nativeKeyEvent) ?: return@onPreviewKeyEvent false
-                handleLauncherAction(mapped)
+                handleGamepadAction(mapped)
                 true
             }
     ) {
-        DynamicConsoleBackground(palette = uiState.focusedGame?.coverPalette)
+        XmbBackground(
+            theme = uiState.xmbTheme,
+            focusedPalette = focusedGamePalette
+        )
 
         Scaffold(
             containerColor = Color.Transparent,
@@ -371,7 +386,7 @@ fun LauncherScreen(
                         snackbarData = data,
                         containerColor = PsDeepMidnight,
                         contentColor = PsTextPrimary,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(10.dp)
                     )
                 }
             }
@@ -383,161 +398,202 @@ fun LauncherScreen(
                     .padding(innerPadding)
             ) {
                 val isCompactHeight = maxHeight < 430.dp
-                val cardWidth = if (isCompactHeight) 156.dp else 196.dp
-                val cardHeight = if (isCompactHeight) 196.dp else 248.dp
-                val horizontalEdgePadding = ((maxWidth - cardWidth) / 2).coerceAtLeast(28.dp)
+                val crossbarCenterX = (maxWidth * 0.25f).coerceIn(135.dp, 260.dp)
+                val categorySpacing = if (isCompactHeight) 92.dp else 124.dp
 
+                // Status bar & jam XMB di pojok kanan atas
+                XmbTopStatusBar(
+                    emulatorStatus = uiState.emulatorStatus,
+                    folderName = uiState.selectedFolderName,
+                    isUsingDummyData = uiState.isUsingDummyData,
+                    onAddFolderClick = { folderPickerLauncher.launch(null) },
+                    modifier = Modifier.align(Alignment.TopEnd)
+                )
+
+                // Struktur vertikal XMB: Item di atas bar -> Horizontal Category Bar -> Spotlight & List di bawah
                 Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.SpaceBetween
+                    modifier = Modifier.fillMaxSize()
                 ) {
-                    Column {
-                        TopHudBar(
-                            gameCount = uiState.games.size,
-                            folderName = uiState.selectedFolderName,
-                            isUsingDummyData = uiState.isUsingDummyData,
-                            emulatorStatus = uiState.emulatorStatus,
-                            isAddFolderFocused = focusedZone == FocusZone.TOP_ADD_FOLDER && !uiState.isSettingsVisible,
-                            isSettingsFocused = focusedZone == FocusZone.TOP_SETTINGS && !uiState.isSettingsVisible,
-                            addFolderFocusRequester = addFolderFocusRequester,
-                            settingsFocusRequester = settingsFocusRequester,
-                            onAddFolderFocusGained = { focusedZone = FocusZone.TOP_ADD_FOLDER },
-                            onSettingsFocusGained = { focusedZone = FocusZone.TOP_SETTINGS },
-                            onAddFolderClick = {
-                                focusedZone = FocusZone.TOP_ADD_FOLDER
-                                folderPickerLauncher.launch(null)
-                            },
-                            onSettingsClick = {
-                                focusedZone = FocusZone.TOP_SETTINGS
-                                uiState = uiState.copy(isSettingsVisible = true)
+                    XmbAboveBarItem(
+                        item = aboveBarItem,
+                        iconCenterOffset = crossbarCenterX,
+                        isCompactHeight = isCompactHeight,
+                        onClick = {
+                            if (clampedIndex > 0) {
+                                updateCategoryIndex(uiState.selectedCategory, clampedIndex - 1)
                             }
+                        }
+                    )
+
+                    XmbCategoryBar(
+                        selectedCategory = uiState.selectedCategory,
+                        crossbarCenterX = crossbarCenterX,
+                        categorySpacing = categorySpacing,
+                        isCompactHeight = isCompactHeight,
+                        onSelectCategory = { category ->
+                            uiState = uiState.copy(selectedCategory = category)
+                        }
+                    )
+
+                    if (uiState.isScanningFolder) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 28.dp, vertical = 2.dp),
+                            color = PsBlueGlow,
+                            trackColor = Color.White.copy(alpha = 0.14f)
                         )
-
-                        if (uiState.isScanningFolder) {
-                            LinearProgressIndicator(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 28.dp),
-                                color = PsBlueGlow,
-                                trackColor = Color.White.copy(alpha = 0.12f)
-                            )
-                        }
+                    } else {
+                        Spacer(modifier = Modifier.height(if (isCompactHeight) 4.dp else 8.dp))
                     }
 
-                    // Carousel Kartu Game Horizontal ala PS5 / XMB
-                    LazyRow(
-                        state = lazyListState,
-                        contentPadding = PaddingValues(
-                            horizontal = horizontalEdgePadding,
-                            vertical = if (isCompactHeight) 14.dp else 20.dp
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 18.dp else 24.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        itemsIndexed(
-                            items = uiState.games,
-                            key = { _, game -> game.id }
-                        ) { index, game ->
-                            val isSelected = index == uiState.selectedGameIndex
-                            val hasCardInputFocus = isSelected &&
-                                focusedZone == FocusZone.CAROUSEL &&
-                                !uiState.isSettingsVisible
-
-                            GameCarouselCard(
-                                game = game,
-                                isSelected = isSelected,
-                                hasInputFocus = hasCardInputFocus,
-                                cardWidth = cardWidth,
-                                cardHeight = cardHeight,
-                                focusRequester = cardFocusRequesters[index],
-                                onFocusGained = {
-                                    uiState = uiState.copy(selectedGameIndex = index)
-                                    focusedZone = FocusZone.CAROUSEL
-                                },
-                                onClick = {
-                                    if (isSelected) {
-                                        launchSelectedGame(game)
-                                    } else {
-                                        uiState = uiState.copy(selectedGameIndex = index)
-                                        focusedZone = FocusZone.CAROUSEL
-                                    }
-                                }
-                            )
-                        }
-                    }
-
-                    // Panel Judul Game, Ukuran File & Tombol Play + Hint Kontroler
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        FocusedGameDetailPanel(
-                            game = uiState.focusedGame,
-                            isPlayButtonFocused = focusedZone == FocusZone.PLAY_BUTTON && !uiState.isSettingsVisible,
+                    Box(modifier = Modifier.weight(1f)) {
+                        XmbBelowColumn(
+                            items = currentItems,
+                            selectedIndex = clampedIndex,
+                            iconCenterOffset = crossbarCenterX,
                             isCompactHeight = isCompactHeight,
-                            playButtonFocusRequester = playButtonFocusRequester,
-                            onPlayFocusGained = { focusedZone = FocusZone.PLAY_BUTTON },
-                            onPlayClick = { game ->
-                                focusedZone = FocusZone.PLAY_BUTTON
-                                launchSelectedGame(game)
-                            }
+                            onSelectIndex = { idx ->
+                                updateCategoryIndex(uiState.selectedCategory, idx)
+                            },
+                            onActivateItem = ::activateXmbItem
                         )
-
-                        Spacer(modifier = Modifier.height(if (isCompactHeight) 2.dp else 6.dp))
-
-                        ControllerHintsBar()
                     }
+
+                    ControllerHintsBar()
+                }
+            }
+        }
+    }
+}
+
+private fun buildCategoryItems(state: LauncherUiState): List<XmbListItem> {
+    return when (state.selectedCategory) {
+        XmbCategory.HOME -> {
+            val featuredGame = state.games.firstOrNull()
+            val emuSummary = when {
+                state.emulatorStatus.netherInstalled && state.emulatorStatus.aetherInstalled ->
+                    "NetherSX2 & AetherSX2 terdeteksi siap"
+                state.emulatorStatus.netherInstalled -> "NetherSX2 (xyz.nethersx2.android) siap"
+                state.emulatorStatus.aetherInstalled -> "AetherSX2 / NetherSX2 (xyz.aethersx2.android) siap"
+                else -> "AetherSX2 / NetherSX2 belum terinstall di perangkat"
+            }
+
+            buildList {
+                if (featuredGame != null) {
+                    add(
+                        XmbListItem.ActionItem(
+                            id = "home_quick_play",
+                            title = "Play: ${featuredGame.title}",
+                            subtitle = "${featuredGame.fileSizeFormatted} • ${featuredGame.format.label} • Quick Launch",
+                            actionKind = XmbActionKind.LAUNCH_FEATURED_GAME,
+                            featuredGame = featuredGame
+                        )
+                    )
+                }
+                add(
+                    XmbListItem.ActionItem(
+                        id = "home_go_games",
+                        title = "PS2 Games Library",
+                        subtitle = "${state.games.size} judul tersedia di menu Games",
+                        actionKind = XmbActionKind.GO_TO_GAMES
+                    )
+                )
+                add(
+                    XmbListItem.ActionItem(
+                        id = "home_rom_folder",
+                        title = "ROM Directory (SAF)",
+                        subtitle = if (state.isUsingDummyData || state.selectedFolderName == null) {
+                            "Mode Demo aktif — pilih folder berisi .iso / .chd"
+                        } else {
+                            "Folder aktif: ${state.selectedFolderName}"
+                        },
+                        actionKind = XmbActionKind.PICK_ROM_FOLDER
+                    )
+                )
+                add(
+                    XmbListItem.ActionItem(
+                        id = "home_emu_status",
+                        title = "Open Emulator App",
+                        subtitle = emuSummary,
+                        actionKind = XmbActionKind.OPEN_EMULATOR_APP
+                    )
+                )
+            }
+        }
+
+        XmbCategory.GAMES -> {
+            buildList {
+                add(
+                    XmbListItem.ActionItem(
+                        id = "games_select_folder",
+                        title = "Select ISO / CHD Folder",
+                        subtitle = if (state.isUsingDummyData || state.selectedFolderName == null) {
+                            "Saat ini Mode Demo (5 game) — ketuk untuk pilih folder ROM"
+                        } else {
+                            "Folder aktif: ${state.selectedFolderName} • ${state.games.size} ROM"
+                        },
+                        actionKind = XmbActionKind.PICK_ROM_FOLDER
+                    )
+                )
+                state.games.forEach { game ->
+                    add(XmbListItem.GameItem(game))
                 }
             }
         }
 
-        // Settings & SAF Folder Picker Overlay
-        AnimatedVisibility(
-            visible = uiState.isSettingsVisible,
-            enter = fadeIn(),
-            exit = fadeOut()
-        ) {
-            SettingsOverlay(
-                preferredEmulator = uiState.preferredEmulator,
-                emulatorStatus = uiState.emulatorStatus,
-                selectedFolderName = uiState.selectedFolderName,
-                isUsingDummyData = uiState.isUsingDummyData,
-                gamepadHandler = gamepadHandler,
-                onSelectEmulator = { target ->
-                    repository.savePreferredEmulator(target)
-                    uiState = uiState.copy(preferredEmulator = target)
-                    showFeedback("Target emulator diubah ke ${target.displayName}.")
-                },
-                onChooseFolder = {
-                    uiState = uiState.copy(isSettingsVisible = false)
-                    folderPickerLauncher.launch(null)
-                },
-                onResetToDummy = {
-                    repository.saveFolderUri(null)
-                    uiState = uiState.copy(
-                        games = repository.getDummyPs2Games(),
-                        selectedGameIndex = 0,
-                        selectedFolderUri = null,
-                        selectedFolderName = null,
-                        isUsingDummyData = true,
-                        isSettingsVisible = false
-                    )
-                    focusedZone = FocusZone.CAROUSEL
-                    showFeedback("Menampilkan 5 game PS2 demo MVP.")
-                },
-                onOpenEmulatorHome = {
-                    when (val result = EmulatorLauncher.openEmulatorHome(context, uiState.preferredEmulator)) {
-                        is LaunchResult.EmulatorNotInstalled -> {
-                            showFeedback(
-                                "AetherSX2 / NetherSX2 belum terinstall di perangkat ini.",
-                                showToast = true
-                            )
-                        }
-                        is LaunchResult.LaunchFailed -> showFeedback(result.message, showToast = true)
-                        is LaunchResult.Launched -> Unit
-                    }
-                },
-                onDismiss = {
-                    uiState = uiState.copy(isSettingsVisible = false)
-                }
+        XmbCategory.SETTING -> {
+            listOf(
+                XmbListItem.ActionItem(
+                    id = "set_emu_auto",
+                    title = "Target Emulator: Auto",
+                    subtitle = "Prioritaskan NetherSX2 lalu AetherSX2 secara otomatis",
+                    actionKind = XmbActionKind.SELECT_EMULATOR_AUTO,
+                    isActiveOption = state.preferredEmulator == EmulatorTarget.AUTO
+                ),
+                XmbListItem.ActionItem(
+                    id = "set_emu_nether",
+                    title = "Target Emulator: NetherSX2",
+                    subtitle = "Package: xyz.nethersx2.android (${if (state.emulatorStatus.netherInstalled) "Terinstall" else "Belum ada"})",
+                    actionKind = XmbActionKind.SELECT_EMULATOR_NETHER,
+                    isActiveOption = state.preferredEmulator == EmulatorTarget.NETHERSX2
+                ),
+                XmbListItem.ActionItem(
+                    id = "set_emu_aether",
+                    title = "Target Emulator: AetherSX2",
+                    subtitle = "Package: xyz.aethersx2.android (${if (state.emulatorStatus.aetherInstalled) "Terinstall" else "Belum ada"})",
+                    actionKind = XmbActionKind.SELECT_EMULATOR_AETHER,
+                    isActiveOption = state.preferredEmulator == EmulatorTarget.AETHERSX2
+                ),
+                XmbListItem.ActionItem(
+                    id = "set_xmb_theme",
+                    title = "Tema XMB: ${state.xmbTheme.displayName}",
+                    subtitle = state.xmbTheme.description,
+                    actionKind = XmbActionKind.CYCLE_XMB_THEME
+                ),
+                XmbListItem.ActionItem(
+                    id = "set_pick_folder",
+                    title = "Pilih Folder ISO / CHD (OpenDocumentTree)",
+                    subtitle = if (state.selectedFolderName != null && !state.isUsingDummyData) {
+                        "Folder aktif: ${state.selectedFolderName}"
+                    } else {
+                        "Scan file .iso & .chd dari penyimpanan perangkat"
+                    },
+                    actionKind = XmbActionKind.PICK_ROM_FOLDER
+                ),
+                XmbListItem.ActionItem(
+                    id = "set_reset_dummy",
+                    title = "Reset ke Demo Library (5 Game Dummy)",
+                    subtitle = "Tampilkan kembali daftar game dummy MVP bawaan",
+                    actionKind = XmbActionKind.RESET_DUMMY_GAMES,
+                    isActiveOption = state.isUsingDummyData
+                ),
+                XmbListItem.ActionItem(
+                    id = "set_open_emulator",
+                    title = "Buka Aplikasi Emulator",
+                    subtitle = "Luncurkan AetherSX2 / NetherSX2 untuk setup PS2 BIOS",
+                    actionKind = XmbActionKind.OPEN_EMULATOR_APP
+                )
             )
         }
     }

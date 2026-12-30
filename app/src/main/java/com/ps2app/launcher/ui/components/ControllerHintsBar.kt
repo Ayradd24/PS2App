@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ps2app.launcher.ui.theme.PsCyanAccent
-import com.ps2app.launcher.ui.theme.PsSurfaceGlass
 import com.ps2app.launcher.ui.theme.PsTextSecondary
 
 @Composable
@@ -26,16 +25,16 @@ fun ControllerHintsBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 28.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+            .padding(horizontal = 20.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        HintChip(keyLabel = "D-Pad / L-Stick", actionLabel = "Navigate")
-        HintChip(keyLabel = "A / ✕", actionLabel = "Play Game")
-        HintChip(keyLabel = "B / ◯", actionLabel = "Back")
-        HintChip(keyLabel = "L1 / R1", actionLabel = "Quick Jump")
-        HintChip(keyLabel = "X / □", actionLabel = "Add Folder")
-        HintChip(keyLabel = "Start / Y", actionLabel = "Settings")
+        HintChip(keyLabel = "←/→", actionLabel = "Menu")
+        HintChip(keyLabel = "↑/↓", actionLabel = "Daftar")
+        HintChip(keyLabel = "✕ / A", actionLabel = "Play / Pilih")
+        HintChip(keyLabel = "◯ / B", actionLabel = "Kembali")
+        HintChip(keyLabel = "□ / X", actionLabel = "Folder")
+        HintChip(keyLabel = "△ / Y", actionLabel = "Setting")
     }
 }
 
@@ -46,18 +45,18 @@ private fun HintChip(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Surface(
-            color = PsSurfaceGlass,
-            shape = RoundedCornerShape(6.dp),
-            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f))
+            color = Color.Black.copy(alpha = 0.28f),
+            shape = RoundedCornerShape(4.dp),
+            border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.22f))
         ) {
             Text(
                 text = keyLabel,
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = PsCyanAccent,
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
             )
         }
         Text(

@@ -10,6 +10,7 @@ import com.ps2app.launcher.data.model.EmulatorTarget
 import com.ps2app.launcher.data.model.GameCoverPalette
 import com.ps2app.launcher.data.model.Ps2Game
 import com.ps2app.launcher.data.model.RomFormat
+import com.ps2app.launcher.data.model.XmbBackgroundTheme
 import com.ps2app.launcher.util.FileFormatUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -197,6 +198,17 @@ class GameLibraryRepository(context: Context) {
         }
     }
 
+    fun getXmbTheme(): XmbBackgroundTheme {
+        val raw = prefs.getString(KEY_XMB_THEME, XmbBackgroundTheme.CLASSIC_XMB.name)
+        return XmbBackgroundTheme.entries.firstOrNull { it.name == raw } ?: XmbBackgroundTheme.CLASSIC_XMB
+    }
+
+    fun saveXmbTheme(theme: XmbBackgroundTheme) {
+        prefs.edit {
+            putString(KEY_XMB_THEME, theme.name)
+        }
+    }
+
     data class FolderScanResult(
         val folderName: String,
         val games: List<Ps2Game>
@@ -206,6 +218,7 @@ class GameLibraryRepository(context: Context) {
         private const val PREFS_NAME = "ps2_launcher_prefs"
         private const val KEY_FOLDER_URI = "saved_rom_folder_uri"
         private const val KEY_EMULATOR_TARGET = "preferred_emulator_target"
+        private const val KEY_XMB_THEME = "xmb_background_theme"
 
         private val dynamicPalettes = listOf(
             GameCoverPalette(
