@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.Color
 enum class RomFormat(val label: String) {
     ISO("ISO"),
     CHD("CHD"),
+    CSO("CSO"),
+    GZ("GZ"),
     BIN("BIN")
 }
 
@@ -27,6 +29,7 @@ data class GameCoverPalette(
 data class Ps2Game(
     val id: String,
     val title: String,
+    val rawFileName: String = "",
     val serialCode: String,
     val region: String,
     val fileSizeBytes: Long,
@@ -36,6 +39,8 @@ data class Ps2Game(
     val genre: String,
     val description: String,
     val romUri: String,
+    val coverUri: String? = null,
+    val lastPlayedTimestamp: Long = 0L,
     val coverPalette: GameCoverPalette,
     val isDummy: Boolean = false
 )

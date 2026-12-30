@@ -1,21 +1,23 @@
-# PS2App — PlayStation XMB-Style PS2 Game Launcher
+# PS2App — PlayStation XMB-Style PS2 Game Launcher (`v0.2.0`)
 
-Aplikasi Android native menggunakan **Kotlin + Jetpack Compose (Material 3 Dark Custom Theme)** dengan antarmuka bergaya **PlayStation 3 XMB (XrossMediaBar)** dan menu **Home**, **Games**, serta **Setting** untuk meluncurkan game PS2 (`.iso` / `.chd`) ke **AetherSX2** (`xyz.aethersx2.android`) atau **NetherSX2** (`xyz.nethersx2.android`).
+Aplikasi Android native menggunakan **Kotlin + Jetpack Compose (Material 3 Dark Custom Theme)** dengan antarmuka **PlayStation 3 XMB (XrossMediaBar)** dan 3 menu utama (**Home**, **Games**, **Setting**) untuk menjalankan game PS2 (`.iso`, `.chd`, `.gz`, `.cso`) langsung ke **AetherSX2** (`xyz.aethersx2.android`) atau **NetherSX2** (`xyz.nethersx2.android`).
 
-## Struktur Project
-- `app/src/main/java/com/ps2app/launcher/MainActivity.kt`: Entry point layar Landscape immersive + penerus input Analog Stick (`dispatchGenericMotionEvent`).
-- `data/model/`: Model `Ps2Game`, `EmulatorTarget`, `XmbCategory`, `XmbBackgroundTheme`, `XmbListItem`, dan `LauncherUiState`.
-- `data/repository/GameLibraryRepository.kt`: Penyedia 5 game PS2 dummy awal + scanner folder Storage Access Framework (`DocumentFile.fromTreeUri`) untuk `.iso` dan `.chd`.
-- `ui/screens/LauncherScreen.kt`: Layar XMB utama dengan 3 menu (`Home`, `Games`, `Setting`), navigasi 2-sumbu (horizontal kategori + vertikal daftar), `OpenDocumentTree`, serta Toast/Snackbar peringatan.
-- `ui/components/`: Komponen XMB (`XmbBackground`, `XmbTopStatusBar`, `XmbCategoryBar`, `XmbAboveBarItem`, `XmbBelowColumn`, `ControllerHintsBar`).
-- `util/EmulatorLauncher.kt`: Pengecekan instalasi AetherSX2/NetherSX2 & peluncuran Android Intent (`ACTION_MAIN` ke `EmulationActivity` + `bootPath` + fallback `ACTION_VIEW`).
-- `util/GamepadInputHandler.kt`: Penangan input D-Pad digital, HAT axis, Analog Stick kiri (deadzone & repeat throttling), serta tombol A/B/X/Y/L1/R1.
+## Fitur Utama (`v0.2.0`)
+- **Direct Boot Emulator (`EmulatorLauncher.kt`):**
+  - Meluncurkan game langsung ke `EmulationActivity` memakai `Intent.ACTION_MAIN`, extra `bootPath`, `ClipData` + `grantUriPermission`, dan flags `FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION`.
+  - Menyimpan timestamp *last played* ke `SharedPreferences` setiap kali game dimainkan.
+- **Pemindaian Folder Asli SAF (`GameLibraryRepository.kt`):**
+  - Menyimpan URI & izin akses folder secara persisten (`takePersistableUriPermission`).
+  - Memindai `.iso`, `.chd`, `.gz` (termasuk `.iso.gz`), dan `.cso`, membersihkan nama game dari ekstensi/region/serial, mencocokkan cover art lokal bila tersedia, serta menyembunyikan game Demo otomatis saat game asli ditemukan.
+- **Tab Home:** Kartu *Continue / Recently Played* dengan waktu main terakhir, ringkasan jumlah game + status emulator, dan *Quick Shortcuts*.
+- **Tab Games:** Daftar game dengan cover art / ikon cakram PS2 dinamis, sortir (*Abjad A-Z*, *Terakhir Dimainkan*, *Ukuran File*), dan dialog detail URI / ukuran lengkap / Rescan Folder lewat tombol **`△ / Y`**.
+- **Tab Setting:** Pilihan & rescan folder SAF, pilih target AetherSX2 / NetherSX2 / Auto, preset warna gelombang XMB (*Classic Blue*, *PS3 Gold/Brown*, *Midnight Black*, *Dynamic Game Tint*), serta toggle efek suara navigasi stik (**SFX**).
 
 ## Kontrol Gamepad
-- **D-Pad / Analog Stick Kiri / Kanan**: Berpindah antar menu (`Home` ↔ `Games` ↔ `Setting`)
-- **D-Pad / Analog Stick Atas / Bawah**: Menggeser fokus vertikal di atas & bawah crossbar XMB
-- **A / Cross (✕) / Enter**: Play game / pilih opsi yang sedang disorot
-- **B / Circle (◯) / Esc**: Kembali ke menu `Games`
-- **L1 / R1**: Lompat cepat 3 item pada daftar vertikal
-- **X / Square (□)**: Pilih folder ISO/CHD (Storage Access Framework)
-- **Start / Y / Triangle (△)**: Langsung menuju menu `Setting`
+- **D-Pad / Analog Stick Kiri / Kanan**: Pindah menu (`Home` ↔ `Games` ↔ `Setting`)
+- **D-Pad / Analog Stick Atas / Bawah**: Geser fokus daftar / elemen di tab aktif
+- **X / A / Enter**: Pilih / Play game (Direct Boot)
+- **O / B / Esc**: Kembali / Tutup dialog detail
+- **△ / Y**: Buka dialog Info Game / Rescan Folder
+- **□ / X**: Pintasan pilih Folder ROM (SAF)
+- **Start**: Langsung ke tab `Setting`

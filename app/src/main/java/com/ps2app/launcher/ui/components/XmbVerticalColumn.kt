@@ -11,7 +11,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,16 +26,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Launch
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,18 +51,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ps2app.launcher.data.model.Ps2Game
 import com.ps2app.launcher.data.model.XmbActionKind
 import com.ps2app.launcher.data.model.XmbListItem
 import com.ps2app.launcher.ui.theme.PsBlueGlow
@@ -95,7 +93,7 @@ fun XmbAboveBarItem(
         Row(
             modifier = Modifier
                 .padding(start = startPadding, end = 310.dp, bottom = 6.dp)
-                .alpha(0.76f)
+                .alpha(0.78f)
                 .clickable(
                     interactionSource = interaction,
                     indication = null,
@@ -140,6 +138,7 @@ fun XmbBelowColumn(
     isCompactHeight: Boolean,
     onSelectIndex: (Int) -> Unit,
     onActivateItem: (XmbListItem) -> Unit,
+    onShowGameInfo: ((XmbListItem.GameItem) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val spotlightItem = items.getOrNull(selectedIndex) ?: return
@@ -167,7 +166,6 @@ fun XmbBelowColumn(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 12.dp)
     ) {
-        // Spotlight item tepat di bawah kategori aktif
         AnimatedContent(
             targetState = spotlightItem,
             transitionSpec = {
@@ -187,17 +185,17 @@ fun XmbBelowColumn(
                         Brush.horizontalGradient(
                             colors = listOf(
                                 PsBluePrimary.copy(alpha = 0.16f),
-                                Color.Black.copy(alpha = 0.22f),
+                                Color.Black.copy(alpha = 0.24f),
                                 Color.Transparent
                             )
                         )
                     )
                     .border(
-                        width = 1.4.dp,
+                        width = 1.6.dp,
                         brush = Brush.horizontalGradient(
                             colors = listOf(
                                 PsBlueGlow.copy(alpha = glowPulse),
-                                PsCyanAccent.copy(alpha = 0.45f * glowPulse),
+                                PsCyanAccent.copy(alpha = 0.48f * glowPulse),
                                 Color.Transparent
                             )
                         ),
@@ -251,7 +249,43 @@ fun XmbBelowColumn(
                     )
                 }
 
-                // Tombol Play / Select bergaya PlayStation
+                if (activeItem is XmbListItem.GameItem && onShowGameInfo != null) {
+                    val infoInteraction = remember(activeItem.id) { MutableInteractionSource() }
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.35f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .clickable(
+                                interactionSource = infoInteraction,
+                                indication = null,
+                                onClick = { onShowGameInfo(activeItem) }
+                            )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(
+                                horizontal = 10.dp,
+                                vertical = if (isCompactHeight) 7.dp else 9.dp
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = "Info",
+                                tint = PsCyanAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "△",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = PsTextPrimary
+                            )
+                        }
+                    }
+                }
+
                 XmbSpotlightActionButton(
                     item = activeItem,
                     isCompactHeight = isCompactHeight,
@@ -261,7 +295,6 @@ fun XmbBelowColumn(
             }
         }
 
-        // Item berikutnya di bawah spotlight (+1)
         if (nextItem1 != null) {
             SecondaryBelowRow(
                 item = nextItem1,
@@ -273,7 +306,6 @@ fun XmbBelowColumn(
             )
         }
 
-        // Item berikutnya lagi (+2)
         if (nextItem2 != null) {
             SecondaryBelowRow(
                 item = nextItem2,
@@ -349,11 +381,15 @@ private fun XmbSpotlightActionButton(
         is XmbListItem.ActionItem -> when (item.actionKind) {
             XmbActionKind.LAUNCH_FEATURED_GAME -> "Play" to Icons.Rounded.PlayArrow
             XmbActionKind.PICK_ROM_FOLDER -> "Browse" to Icons.Rounded.CreateNewFolder
+            XmbActionKind.RESCAN_FOLDER -> "Rescan" to Icons.Rounded.Refresh
             XmbActionKind.OPEN_EMULATOR_APP -> "Open" to Icons.Rounded.Launch
             XmbActionKind.SELECT_EMULATOR_AUTO,
             XmbActionKind.SELECT_EMULATOR_NETHER,
             XmbActionKind.SELECT_EMULATOR_AETHER -> (if (item.isActiveOption) "Active" else "Select") to Icons.Rounded.CheckCircle
             XmbActionKind.CYCLE_XMB_THEME -> "Switch" to Icons.Rounded.Palette
+            XmbActionKind.CYCLE_SORT_ORDER -> "Sort" to Icons.AutoMirrored.Rounded.Sort
+            XmbActionKind.TOGGLE_SFX -> (if (item.isActiveOption) "ON" else "OFF") to
+                if (item.isActiveOption) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff
             XmbActionKind.GO_TO_GAMES -> "Open" to Icons.Rounded.SportsEsports
             XmbActionKind.RESET_DUMMY_GAMES -> "Reset" to Icons.Rounded.Refresh
         }
@@ -422,7 +458,7 @@ private fun XmbItemEmblem(
 ) {
     when (item) {
         is XmbListItem.GameItem -> {
-            Ps2DiscEmblem(
+            Ps2CoverOrDiscArt(
                 game = item.game,
                 size = size,
                 isFocused = isFocused,
@@ -433,7 +469,7 @@ private fun XmbItemEmblem(
         is XmbListItem.ActionItem -> {
             val featured = item.featuredGame
             if (featured != null) {
-                Ps2DiscEmblem(
+                Ps2CoverOrDiscArt(
                     game = featured,
                     size = size,
                     isFocused = isFocused,
@@ -442,6 +478,7 @@ private fun XmbItemEmblem(
             } else {
                 val icon: ImageVector = when (item.actionKind) {
                     XmbActionKind.PICK_ROM_FOLDER -> Icons.Rounded.CreateNewFolder
+                    XmbActionKind.RESCAN_FOLDER -> Icons.Rounded.Refresh
                     XmbActionKind.RESET_DUMMY_GAMES -> Icons.Rounded.Refresh
                     XmbActionKind.GO_TO_GAMES -> Icons.Rounded.SportsEsports
                     XmbActionKind.OPEN_EMULATOR_APP -> Icons.Rounded.Launch
@@ -449,6 +486,12 @@ private fun XmbItemEmblem(
                     XmbActionKind.SELECT_EMULATOR_NETHER,
                     XmbActionKind.SELECT_EMULATOR_AETHER -> Icons.Rounded.CheckCircle
                     XmbActionKind.CYCLE_XMB_THEME -> Icons.Rounded.Palette
+                    XmbActionKind.CYCLE_SORT_ORDER -> Icons.AutoMirrored.Rounded.Sort
+                    XmbActionKind.TOGGLE_SFX -> if (item.isActiveOption) {
+                        Icons.AutoMirrored.Rounded.VolumeUp
+                    } else {
+                        Icons.AutoMirrored.Rounded.VolumeOff
+                    }
                     XmbActionKind.LAUNCH_FEATURED_GAME -> Icons.Rounded.PlayArrow
                 }
                 val isSelectedOpt = item.isActiveOption
@@ -474,89 +517,6 @@ private fun XmbItemEmblem(
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-/**
- * Ikon cakram PS2 mengilap ala XMB seperti pada gambar referensi,
- * dengan warna dinamis game dan glow biru PlayStation saat fokus.
- */
-@Composable
-private fun Ps2DiscEmblem(
-    game: Ps2Game,
-    size: Dp,
-    isFocused: Boolean,
-    pulseAlpha: Float
-) {
-    val palette = game.coverPalette
-    Box(
-        modifier = Modifier
-            .size(size)
-            .then(
-                if (isFocused) {
-                    Modifier.shadow(
-                        elevation = 16.dp,
-                        shape = CircleShape,
-                        ambientColor = PsBlueGlow,
-                        spotColor = PsBlueGlow
-                    )
-                } else {
-                    Modifier
-                }
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val radius = this.size.minDimension / 2f
-            val center = Offset(this.size.width / 2f, this.size.height / 2f)
-
-            // Cakram utama bernuansa warna game + kilau PS2
-            drawCircle(
-                brush = Brush.sweepGradient(
-                    colors = listOf(
-                        palette.primaryColor,
-                        palette.highlightColor.copy(alpha = 0.85f),
-                        Color(0xFF91A7FF),
-                        palette.primaryColor,
-                        palette.secondaryColor,
-                        palette.primaryColor
-                    ),
-                    center = center
-                ),
-                radius = radius * 0.94f,
-                center = center
-            )
-
-            // Ring reflektif dalam
-            drawCircle(
-                color = Color.White.copy(alpha = 0.32f),
-                radius = radius * 0.62f,
-                center = center,
-                style = Stroke(width = 1.2.dp.toPx())
-            )
-
-            // Lubang tengah cakram
-            drawCircle(
-                color = Color(0xFF151923),
-                radius = radius * 0.24f,
-                center = center
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.50f),
-                radius = radius * 0.27f,
-                center = center,
-                style = Stroke(width = 1.2.dp.toPx())
-            )
-
-            if (isFocused) {
-                drawCircle(
-                    color = PsBlueGlow.copy(alpha = 0.90f * pulseAlpha),
-                    radius = radius * 0.96f,
-                    center = center,
-                    style = Stroke(width = 2.2.dp.toPx())
-                )
             }
         }
     }

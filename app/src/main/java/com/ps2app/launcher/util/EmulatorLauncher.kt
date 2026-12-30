@@ -1,6 +1,7 @@
 package com.ps2app.launcher.util
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -62,13 +63,12 @@ object EmulatorLauncher {
     }
 
     /**
-     * Menjalankan game PS2 (.iso / .chd) ke emulator AetherSX2 atau NetherSX2 via Android Intent.
-     *
-     * Catatan arsitektur AetherSX2 / NetherSX2:
-     * - Banyak build NetherSX2 mempertahankan package ID `xyz.aethersx2.android`, sementara build fork
-     *   tertentu memakai `xyz.nethersx2.android`. Keduanya diperiksa di sini.
-     * - Intent langsung ke `EmulationActivity` memakai `ACTION_MAIN` dengan extra `bootPath` + `data` URI,
-     *   lalu fallback ke `ACTION_VIEW` dengan URI + `FLAG_GRANT_READ_URI_PERMISSION`.
+     * Direct Boot game PS2 (.iso/.chd/.gz/.cso) langsung ke EmulationActivity AetherSX2 / NetherSX2:
+     * - Action: Intent.ACTION_MAIN
+     * - ComponentName: ("xyz.aethersx2.android", "xyz.aethersx2.android.EmulationActivity") atau sesuai pilihan NetherSX2
+     * - Extra: putExtra("bootPath", gameUri.toString())
+     * - ClipData + grantUriPermission agar content:// URI SAF bisa dibaca langsung oleh emulator
+     * - Flags: Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
      */
     fun launchGame(
         context: Context,
@@ -81,13 +81,23 @@ object EmulatorLauncher {
         val (emulatorName, targetPackage) = resolved
         val romUri = game.romUri.toUri()
 
-        val launchIntent = buildEmulatorIntent(
+        if (romUri.scheme == "content") {
+            runCatching {
+                context.grantUriPermission(
+                    targetPackage,
+                    romUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
+
+        val launchIntent = buildDirectBootIntent(
             context = context,
             targetPackage = targetPackage,
             romUri = romUri,
             rawPathOrUri = game.romUri
         ) ?: return LaunchResult.LaunchFailed(
-            "Activity emulator pada $targetPackage tidak ditemukan."
+            "Activity EmulationActivity pada $targetPackage tidak ditemukan."
         )
 
         return try {
@@ -103,11 +113,11 @@ object EmulatorLauncher {
             )
         } catch (ex: SecurityException) {
             LaunchResult.LaunchFailed(
-                "Izin akses file ISO ditolak oleh sistem (${ex.localizedMessage ?: "SecurityException"})."
+                "Izin baca file ROM ditolak sistem. Pastikan folder dipilih ulang via Add Folder."
             )
         } catch (ex: Exception) {
             LaunchResult.LaunchFailed(
-                "Terjadi kesalahan saat meluncurkan game: ${ex.localizedMessage ?: "Unknown error"}"
+                "Gagal meluncurkan game: ${ex.localizedMessage ?: "Unknown error"}"
             )
         }
     }
@@ -157,7 +167,7 @@ object EmulatorLauncher {
         }
     }
 
-    private fun buildEmulatorIntent(
+    private fun buildDirectBootIntent(
         context: Context,
         targetPackage: String,
         romUri: Uri,
@@ -165,7 +175,7 @@ object EmulatorLauncher {
     ): Intent? {
         val pm = context.packageManager
 
-        // Strategi 1: Direct boot ke EmulationActivity (ACTION_MAIN + bootPath + URI permission)
+        // Periksa apakah EmulationActivity tersedia di dalam package APK emulator via getActivityInfo
         val candidateActivities = buildList {
             if (targetPackage == EmulatorPackages.NETHERSX2) {
                 add(EmulatorPackages.NETHERSX2_EMULATION_ACTIVITY)
@@ -173,44 +183,50 @@ object EmulatorLauncher {
             add(EmulatorPackages.AETHERSX2_EMULATION_ACTIVITY)
         }
 
-        for (activityClass in candidateActivities) {
-            val directIntent = Intent(Intent.ACTION_MAIN).apply {
-                component = ComponentName(targetPackage, activityClass)
+        val resolvedComponent = candidateActivities
+            .map { ComponentName(targetPackage, it) }
+            .firstOrNull { isComponentAvailable(pm, it) }
+
+        if (resolvedComponent != null) {
+            return Intent(Intent.ACTION_MAIN).apply {
+                component = resolvedComponent
                 putExtra("bootPath", rawPathOrUri)
                 if (romUri.scheme == "content" || romUri.scheme == "file") {
-                    data = romUri
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    clipData = ClipData.newRawUri("bootPath", romUri)
                 }
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP
-                )
-            }
-            if (isResolvable(pm, directIntent)) {
-                return directIntent
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
             }
         }
 
-        // Strategi 2: ACTION_VIEW dengan URI file ISO/CHD yang diarahkan ke package emulator
+        // Fallback ACTION_VIEW jika fork custom tidak mengekspos EmulationActivity
         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
             setPackage(targetPackage)
             setDataAndType(romUri, "application/octet-stream")
             putExtra("bootPath", rawPathOrUri)
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
         }
         if (isResolvable(pm, viewIntent)) {
             return viewIntent
         }
 
-        // Strategi 3: Fallback ke launcher utama emulator jika EmulationActivity tidak diekspos
+        // Fallback terakhir: launcher utama emulator
         return pm.getLaunchIntentForPackage(targetPackage)?.apply {
             putExtra("bootPath", rawPathOrUri)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
+        }
+    }
+
+    private fun isComponentAvailable(pm: PackageManager, component: ComponentName): Boolean {
+        return try {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getActivityInfo(component, PackageManager.ComponentInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getActivityInfo(component, 0)
+            }
+            info.exported
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
         }
     }
 

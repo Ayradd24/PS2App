@@ -18,13 +18,14 @@ enum class GamepadAction {
     JUMP_RIGHT,
     CONFIRM,
     BACK,
+    INFO_OR_REFRESH,
     OPEN_SETTINGS,
     OPEN_FOLDER
 }
 
 /**
- * Mengelola input gamepad (D-Pad digital, Analog Stick kiri, HAT axis, serta tombol A/B/L1/R1)
- * agar navigasi antar kartu terasa responsif dengan deadzone & repeat rate ala konsol.
+ * Mengelola input gamepad (D-Pad digital, Analog Stick kiri, HAT axis, serta tombol X/A, O/B, △/Y, □/X, L1/R1)
+ * agar navigasi XMB terasa responsif dengan deadzone & repeat rate ala konsol.
  */
 class GamepadInputHandler {
 
@@ -74,10 +75,12 @@ class GamepadInputHandler {
             KeyEvent.KEYCODE_NUMPAD_ENTER -> GamepadAction.CONFIRM
             KeyEvent.KEYCODE_BUTTON_B,
             KeyEvent.KEYCODE_ESCAPE -> GamepadAction.BACK
-            KeyEvent.KEYCODE_BUTTON_START,
             KeyEvent.KEYCODE_BUTTON_Y,
-            KeyEvent.KEYCODE_MENU -> GamepadAction.OPEN_SETTINGS
+            KeyEvent.KEYCODE_INFO,
+            KeyEvent.KEYCODE_F1 -> GamepadAction.INFO_OR_REFRESH
             KeyEvent.KEYCODE_BUTTON_X -> GamepadAction.OPEN_FOLDER
+            KeyEvent.KEYCODE_BUTTON_START,
+            KeyEvent.KEYCODE_MENU -> GamepadAction.OPEN_SETTINGS
             else -> null
         }
     }

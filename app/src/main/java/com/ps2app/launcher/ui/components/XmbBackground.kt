@@ -40,7 +40,6 @@ private data class SparkleParticle(
     val xFraction: Float,
     val yFraction: Float,
     val radiusDp: Float,
-    val speedFactor: Float,
     val phaseOffset: Float,
     val baseAlpha: Float
 )
@@ -52,8 +51,9 @@ fun XmbBackground(
     modifier: Modifier = Modifier
 ) {
     val targetTop = when (theme) {
-        XmbBackgroundTheme.CLASSIC_XMB -> XmbOliveTop
-        XmbBackgroundTheme.PS_MIDNIGHT -> PsObsidian
+        XmbBackgroundTheme.CLASSIC_BLUE -> Color(0xFF061630)
+        XmbBackgroundTheme.PS3_GOLD_BROWN -> XmbOliveTop
+        XmbBackgroundTheme.MIDNIGHT_BLACK -> Color(0xFF040508)
         XmbBackgroundTheme.DYNAMIC_GAME -> lerp(
             PsObsidian,
             focusedPalette?.secondaryColor ?: PsDeepMidnight,
@@ -61,21 +61,23 @@ fun XmbBackground(
         )
     }
     val targetMid = when (theme) {
-        XmbBackgroundTheme.CLASSIC_XMB -> if (focusedPalette != null) {
-            lerp(XmbOliveMid, focusedPalette.primaryColor, 0.14f)
+        XmbBackgroundTheme.CLASSIC_BLUE -> Color(0xFF0C4A8E)
+        XmbBackgroundTheme.PS3_GOLD_BROWN -> if (focusedPalette != null) {
+            lerp(XmbOliveMid, focusedPalette.primaryColor, 0.12f)
         } else {
             XmbOliveMid
         }
-        XmbBackgroundTheme.PS_MIDNIGHT -> Color(0xFF0E294D)
+        XmbBackgroundTheme.MIDNIGHT_BLACK -> Color(0xFF141824)
         XmbBackgroundTheme.DYNAMIC_GAME -> lerp(
             PsDeepMidnight,
             focusedPalette?.primaryColor ?: PsBluePrimary,
-            0.48f
+            0.52f
         )
     }
     val targetBottom = when (theme) {
-        XmbBackgroundTheme.CLASSIC_XMB -> XmbOliveBottom
-        XmbBackgroundTheme.PS_MIDNIGHT -> Color(0xFF050A14)
+        XmbBackgroundTheme.CLASSIC_BLUE -> Color(0xFF040E1F)
+        XmbBackgroundTheme.PS3_GOLD_BROWN -> XmbOliveBottom
+        XmbBackgroundTheme.MIDNIGHT_BLACK -> Color(0xFF030406)
         XmbBackgroundTheme.DYNAMIC_GAME -> lerp(
             PsObsidian,
             focusedPalette?.secondaryColor ?: PsObsidian,
@@ -83,15 +85,16 @@ fun XmbBackground(
         )
     }
     val targetAccent = when (theme) {
-        XmbBackgroundTheme.CLASSIC_XMB -> XmbRibbonLight
-        XmbBackgroundTheme.PS_MIDNIGHT -> Color(0xFF69C9FF)
+        XmbBackgroundTheme.CLASSIC_BLUE -> Color(0xFF69C9FF)
+        XmbBackgroundTheme.PS3_GOLD_BROWN -> XmbRibbonLight
+        XmbBackgroundTheme.MIDNIGHT_BLACK -> Color(0xFFA9B8D0)
         XmbBackgroundTheme.DYNAMIC_GAME -> focusedPalette?.highlightColor ?: Color(0xFF7BE7FF)
     }
 
-    val topColor by animateColorAsState(targetTop, tween(700), label = "xmb_top")
-    val midColor by animateColorAsState(targetMid, tween(700), label = "xmb_mid")
-    val bottomColor by animateColorAsState(targetBottom, tween(700), label = "xmb_bottom")
-    val accentColor by animateColorAsState(targetAccent, tween(700), label = "xmb_accent")
+    val topColor by animateColorAsState(targetTop, tween(650), label = "xmb_top")
+    val midColor by animateColorAsState(targetMid, tween(650), label = "xmb_mid")
+    val bottomColor by animateColorAsState(targetBottom, tween(650), label = "xmb_bottom")
+    val accentColor by animateColorAsState(targetAccent, tween(650), label = "xmb_accent")
 
     val infiniteTransition = rememberInfiniteTransition(label = "xmb_wave_anim")
     val waveProgress by infiniteTransition.animateFloat(
@@ -111,7 +114,6 @@ fun XmbBackground(
                 xFraction = ((idx * 37 + seed) % 100) / 100f,
                 yFraction = 0.28f + (((idx * 53 + seed) % 46) / 100f),
                 radiusDp = 0.9f + (idx % 3) * 0.55f,
-                speedFactor = 0.4f + (idx % 5) * 0.18f,
                 phaseOffset = (idx * 0.63f),
                 baseAlpha = 0.22f + (idx % 4) * 0.12f
             )
@@ -136,7 +138,6 @@ fun XmbBackground(
             val w = size.width
             val h = size.height
 
-            // Soft radial spotlight di tengah pita XMB
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
@@ -153,7 +154,6 @@ fun XmbBackground(
             val drift1 = sin(waveProgress) * h * 0.045f
             val drift2 = cos(waveProgress * 0.8f) * h * 0.035f
 
-            // Pita sutra transparan khas PS3 XMB
             val ribbonFillPath = Path().apply {
                 moveTo(0f, h * 0.36f + drift1)
                 cubicTo(
@@ -181,7 +181,6 @@ fun XmbBackground(
                 )
             )
 
-            // Garis gelombang tipis berlapis di atas pita XMB
             val strandSpecs = listOf(
                 Triple(0.37f, 0.55f, 2.2.dp.toPx() to 0.30f),
                 Triple(0.41f, 0.49f, 1.4.dp.toPx() to 0.22f),
@@ -212,7 +211,6 @@ fun XmbBackground(
                 )
             }
 
-            // Partikel kilau lembut melayang tanpa jeda loop
             particles.forEach { p ->
                 val twinkle = 0.5f + 0.5f * sin(waveProgress + p.phaseOffset)
                 val x = (p.xFraction * w + cos(waveProgress + p.phaseOffset * 1.3f) * 14.dp.toPx())
@@ -225,7 +223,6 @@ fun XmbBackground(
                 )
             }
 
-            // Vignette atas & bawah agar teks putih tetap tajam
             drawRect(
                 brush = Brush.verticalGradient(
                     colors = listOf(

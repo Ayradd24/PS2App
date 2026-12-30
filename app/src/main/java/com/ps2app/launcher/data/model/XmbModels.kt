@@ -7,30 +7,43 @@ enum class XmbCategory(val title: String) {
 }
 
 enum class XmbBackgroundTheme(val displayName: String, val description: String) {
-    CLASSIC_XMB(
-        displayName = "Classic XMB Olive-Gold",
+    CLASSIC_BLUE(
+        displayName = "Classic Blue",
+        description = "Gelombang biru PlayStation klasik yang ikonik"
+    ),
+    PS3_GOLD_BROWN(
+        displayName = "PS3 Gold/Brown",
         description = "Nuansa hangat PS3 XMB klasik dengan pita cahaya & partikel"
+    ),
+    MIDNIGHT_BLACK(
+        displayName = "Midnight Black",
+        description = "Tema gelap obsidian minimalis dengan aksen perak-biru"
     ),
     DYNAMIC_GAME(
         displayName = "Dynamic Game Tint",
         description = "Warna latar berubah mengikuti game PS2 yang sedang dipilih"
-    ),
-    PS_MIDNIGHT(
-        displayName = "PlayStation Midnight Blue",
-        description = "Tema biru konsol PlayStation gelap klasik"
     )
+}
+
+enum class GameSortOrder(val label: String) {
+    TITLE_ASC("Abjad A-Z"),
+    LAST_PLAYED("Terakhir Dimainkan"),
+    FILE_SIZE_DESC("Ukuran File")
 }
 
 enum class XmbActionKind {
     LAUNCH_FEATURED_GAME,
     PICK_ROM_FOLDER,
+    RESCAN_FOLDER,
     RESET_DUMMY_GAMES,
     GO_TO_GAMES,
     OPEN_EMULATOR_APP,
     SELECT_EMULATOR_AUTO,
     SELECT_EMULATOR_NETHER,
     SELECT_EMULATOR_AETHER,
-    CYCLE_XMB_THEME
+    CYCLE_XMB_THEME,
+    CYCLE_SORT_ORDER,
+    TOGGLE_SFX
 }
 
 sealed interface XmbListItem {
@@ -39,7 +52,8 @@ sealed interface XmbListItem {
     val subtitle: String
 
     data class GameItem(
-        val game: Ps2Game
+        val game: Ps2Game,
+        val lastPlayedText: String? = null
     ) : XmbListItem {
         override val id: String = "game_${game.id}"
         override val title: String = game.title
@@ -50,6 +64,10 @@ sealed interface XmbListItem {
             append(" • ")
             append(game.serialCode)
             if (game.isDummy) append(" • DEMO")
+            if (!lastPlayedText.isNullOrBlank()) {
+                append(" • ")
+                append(lastPlayedText)
+            }
         }
     }
 

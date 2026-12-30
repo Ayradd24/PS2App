@@ -26,15 +26,16 @@ fun ControllerHintsBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        HintChip(keyLabel = "←/→", actionLabel = "Menu")
+        HintChip(keyLabel = "←/→", actionLabel = "Tab")
         HintChip(keyLabel = "↑/↓", actionLabel = "Daftar")
-        HintChip(keyLabel = "✕ / A", actionLabel = "Play / Pilih")
-        HintChip(keyLabel = "◯ / B", actionLabel = "Kembali")
-        HintChip(keyLabel = "□ / X", actionLabel = "Folder")
-        HintChip(keyLabel = "△ / Y", actionLabel = "Setting")
+        HintChip(keyLabel = "✕/A", actionLabel = "Play/Pilih")
+        HintChip(keyLabel = "◯/B", actionLabel = "Kembali")
+        HintChip(keyLabel = "△/Y", actionLabel = "Info/Rescan")
+        HintChip(keyLabel = "□/X", actionLabel = "Folder ROM")
+        HintChip(keyLabel = "Start", actionLabel = "Setting")
     }
 }
 
@@ -45,7 +46,7 @@ private fun HintChip(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Surface(
             color = Color.Black.copy(alpha = 0.28f),
@@ -56,7 +57,7 @@ private fun HintChip(
                 text = keyLabel,
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = PsCyanAccent,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
             )
         }
         Text(
