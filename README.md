@@ -1,8 +1,8 @@
-# PS2App — PlayStation XMB-Style PS2 Game Launcher (`v0.2.0`)
+# PS2App — PlayStation XMB-Style PS2 Game Launcher (`v0.3.0`)
 
 Aplikasi Android native menggunakan **Kotlin + Jetpack Compose (Material 3 Dark Custom Theme)** dengan antarmuka **PlayStation 3 XMB (XrossMediaBar)** dan 3 menu utama (**Home**, **Games**, **Setting**) untuk menjalankan game PS2 (`.iso`, `.chd`, `.gz`, `.cso`) langsung ke **AetherSX2** (`xyz.aethersx2.android`) atau **NetherSX2** (`xyz.nethersx2.android`).
 
-## Fitur Utama (`v0.2.0`)
+## Fitur Utama (`v0.3.0`)
 - **Direct Boot Emulator (`EmulatorLauncher.kt`):**
   - Meluncurkan game langsung ke `EmulationActivity` memakai `Intent.ACTION_MAIN`, extra `bootPath`, `ClipData` + `grantUriPermission`, dan flags `FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION`.
   - Menyimpan timestamp *last played* ke `SharedPreferences` setiap kali game dimainkan.
